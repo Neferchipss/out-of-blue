@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sky Check</title>
+<meta name="description" content="Sky Check turns today's official AQI into a stock status for Sky Blue. A student concept.">
+<style>
+@font-face{font-family:Anek;src:url(../fonts/anek.woff2);font-weight:100 800;font-stretch:75% 125%}
+@font-face{font-family:AnekD;src:url(../fonts/anek-deva.woff2);font-weight:100 800;font-stretch:75% 125%}
+:root{
+  --paper:#FFFFFF; --ink:#1B1B1B; --rule:#D6D6D6; --mute:#6A6A6A;
+  --sky:#5BB8EA;            /* PLACEHOLDER Sky Blue: replace with the scanned Camel crayon value */
+  --low:#9DB1BE;            /* Running low: blue pulled toward grey */
+  --out:#8A8884;            /* Out of Blue: sky grey */
+}
+*{box-sizing:border-box;margin:0}
+html,body{background:var(--paper);color:var(--ink);font:16px/1.45 Anek,AnekD,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+body{min-height:100vh;display:flex;justify-content:center}
+.app{width:100%;max-width:430px;min-height:100vh;display:flex;flex-direction:column;padding:0 0 calc(64px + env(safe-area-inset-bottom))}
+button{font:inherit;color:inherit;cursor:pointer}
+.hi{font-family:AnekD,Anek,sans-serif}
+.mono{font-family:Anek,sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+
+</head>
+<body>
+<div class="app">
+
+<style>
+.top{display:flex;justify-content:space-between;align-items:baseline;padding:16px 20px 12px;border-bottom:1px solid var(--ink)}
+.top b{font-size:13px;font-weight:500}
+#strip{height:8px;background:var(--out)}
+.top span{font-size:12px;color:var(--mute)}
+.screen{display:none;padding:18px 20px 8px}
+.screen.on{display:block}
+h1{font-size:24px;line-height:1.2;font-weight:600}
+.sub{color:var(--mute);font-size:14px;margin-top:6px}
+.seg{display:flex;border:1px solid var(--ink);border-radius:6px;overflow:hidden;margin:16px 0}
+.seg button{flex:1;padding:10px;background:none;border:0;font-weight:500}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.view{position:relative;width:min(100%,320px);aspect-ratio:1;margin:8px auto 4px;border-radius:50%;overflow:hidden;border:1px solid var(--ink);background:#8F8B84}
+.view canvas{width:100%;height:100%;display:block}
+.view::after{content:"";position:absolute;left:50%;top:50%;width:36%;height:36%;transform:translate(-50%,-50%);border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.35),0 0 0 9999px rgba(0,0,0,.18)}
+.hint{text-align:center;font-size:13px;color:var(--mute);margin:8px 0 14px}
+.btns{display:grid;gap:10px}
+.btn{padding:14px;border:1px solid var(--ink);border-radius:6px;background:none;font-weight:500;text-align:center;display:block}
+.btn.main{background:var(--ink);color:var(--paper)}
+.btn input{display:none}
+details{margin-top:18px;border-top:1px solid var(--rule);padding-top:12px;font-size:14px}
+summary{cursor:pointer;color:var(--mute)}
+.fld{display:grid;grid-template-columns:110px 1fr;gap:8px;align-items:center;margin-top:10px}
+.fld label{font-size:13px;color:var(--mute)}
+.fld input{font:inherit;padding:8px;border:1px solid var(--rule);border-radius:4px;background:transparent;color:var(--ink);width:100%}
+</style>
+<header class="top"><b>Sky Check</b><span>Out of Blue, student concept</span></header>
+<div id="strip" aria-hidden="true"></div>
+
+<section class="screen on" id="s-read" aria-label="Read the sky">
+  <h1>Look up. Read the sky.</h1>
+  <p class="sub">Point straight up, no filter. The colour inside the circle is read for your share card. The stock status comes only from today's official AQI.</p>
+  <div class="seg" role="group" aria-label="City">
+    <button data-city="Delhi" aria-pressed="true">Delhi</button>
+    <button data-city="Mumbai" aria-pressed="false">Mumbai</button>
+  </div>
+  <div class="view"><canvas id="cv" width="320" height="320"></canvas></div>
+  <p class="hint" id="src">Demo sky shown. Take a real photo to read your own.</p>
+  <div class="btns">
+    <button class="btn main" id="read">Read sky</button>
+    <label class="btn">Take a sky photo<input type="file" id="file" accept="image/*" capture="environment"></label>
+    <button class="btn" id="cam">Use live camera</button>
+    <button class="btn" id="demo">Use demo sky</button>
+  </div>
+  <details>
+    <summary>Demo setup (before you present)</summary>
+    <div class="fld"><label for="f-aqi">Today's AQI</label><input id="f-aqi" type="number" inputmode="numeric" min="0" max="999"></div>
+    <div class="fld"><label for="f-date">Date label</label><input id="f-date" type="text"></div>
+    <div class="fld"><label for="f-sky">Sky Blue hex</label><input id="f-sky" type="text" placeholder="#5BB8EA"></div>
+    <p class="sub">The AQI is hard-coded for the demo. Type the morning's figure above. Sky Blue is a placeholder until you scan a real crayon.</p>
+  </details>
+</section>
+
+<style>
+.stamp{display:inline-block;font-weight:600;font-size:13px}
+#r-status{font-size:44px;line-height:1.1;font-weight:600;letter-spacing:-.01em;margin-top:2px}
+.big{font-size:13px;color:var(--mute);margin-top:2px}
+.lbl{font-size:13px;color:var(--mute)}
+#r-where{font-size:20px;color:var(--ink);font-weight:400}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.sw{height:84px;border:1px solid var(--ink);border-radius:4px}
+.cap{font-size:12px;color:var(--mute);margin-top:4px}
+.note{border-top:1px solid var(--rule);margin-top:16px;padding-top:12px;font-size:15px}
+.notice{margin-top:14px}
+.notice h2{font-size:20px;line-height:1.3;font-weight:400}
+.notice h2 b{font-weight:600}
+.irow{display:flex;justify-content:space-between;gap:16px;padding:11px 0;border-top:1px solid var(--rule);font-size:15px}
+.irow:last-child{border-bottom:1px solid var(--rule)}
+.irow span:first-child{color:var(--mute)}
+.irow span:last-child{text-align:right;font-weight:500}
+.notice h2 s{text-decoration-thickness:2px}
+.pill{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px;border:1.5px solid var(--ink)}
+.row2{display:flex;gap:10px;margin-top:16px}
+.row2 .btn{flex:1}
+</style>
+<section class="screen" id="s-result" aria-label="Result">
+  <div id="stat"><div class="lbl" id="r-where">Delhi</div>
+  <div class="big mono" id="r-aqi">AQI 315 · CPCB · 5 Dec 2026</div>
+  <span id="r-src" hidden>CPCB</span>
+  <div class="stamp" id="r-status" style="display:block;margin-top:18px">Out of Blue</div>
+  <p class="hi" id="r-hi" style="margin-top:6px;color:var(--mute)">आसमानी ख़त्म</p>
+  <div class="notice"><h2 id="r-line">Sky Blue is out of stock.</h2></div>
+  </div><p class="note" id="r-note"></p>
+  <div class="pair">
+    <div><div class="sw" id="r-sampled"></div><div class="cap" id="r-sampled-cap">Your sky</div></div>
+    <div><div class="sw" id="r-sky"></div><div class="cap" id="r-sky-cap">Sky Blue</div></div>
+  </div>
+  <p class="cap">The colour is for the share card only. It never sets the status.</p>
+  <div id="r-box" style="margin-top:16px"></div>
+  <div class="tear">
+    <svg viewBox="0 0 300 80" role="img" aria-label="A Sky Blue crayon with a grey band round it" id="cray">
+      <path d="M8 40 L44 18 L44 62 Z" fill="var(--sky)" opacity=".75" stroke="var(--ink)" stroke-width="1.5" stroke-linejoin="round"/>
+      <rect x="44" y="18" width="226" height="44" fill="var(--sky)" stroke="var(--ink)" stroke-width="1.5"/>
+      <g id="bandL"><path d="M120 14 H152 L146 28 L153 40 L146 52 L152 66 H120 Z" fill="var(--out)" stroke="var(--ink)" stroke-width="1.5" stroke-linejoin="round"/></g>
+      <g id="bandR"><path d="M152 14 H184 V66 H152 L146 52 L153 40 L146 28 Z" fill="var(--out)" stroke="var(--ink)" stroke-width="1.5" stroke-linejoin="round"/></g>
+    </svg>
+    <p class="cap" id="tear-msg" aria-live="polite">Tear the band on your first blue Sunday, then colour that square.</p>
+    <button class="btn" id="tearbtn">Tear the band</button>
+  </div>
+  <div id="open-note" hidden style="margin-top:16px;border-top:1px solid var(--rule);padding-top:14px">
+    <p class="note" style="border:0;margin:0;padding:0">No band to tear here. This city's boxes ship with Sky Blue open. Note today in your Sky Diary instead.</p>
+    <button class="btn" data-go="diary" style="margin-top:10px;width:100%">Open Sky Diary</button>
+  </div>
+  <div class="row2"><button class="btn" data-go="read">Read again</button><button class="btn main" data-go="card">Share card</button></div>
+</section>
+
+<style>
+.card{border:1px solid var(--ink);border-radius:6px;overflow:hidden;padding:18px;background:var(--paper)}
+.card .head{display:flex;justify-content:space-between;align-items:baseline}
+.card h2{font-size:30px;line-height:1.1;font-weight:600;margin:14px 0 4px;letter-spacing:-.01em}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:16px 0 6px}
+.week div{aspect-ratio:1;border:1px solid var(--ink);border-radius:3px}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;font-size:11px;color:var(--mute);text-align:center}
+.days .today{color:var(--ink);font-weight:700}
+.foot{display:flex;justify-content:space-between;gap:12px;margin-top:16px;padding-top:10px;border-top:1px solid var(--rule);font-size:12px}
+.tag{margin-top:12px;font-size:13px}
+</style>
+<section class="screen" id="s-card" aria-label="Share card">
+  <h1>Share card</h1>
+  <p class="sub">Screenshot it, or copy the text. Only the last square is today's reading. The other six are examples.</p>
+  <div class="card" id="card" style="margin-top:16px">
+    <div class="head"><span class="lbl" id="c-where">Delhi · 5 Dec 2026</span><span class="lbl">Sky Check</span></div>
+    <h2 id="c-h">Sky Blue is out of stock.</h2>
+    <div class="sub" id="c-sub">AQI 315 · Out of Blue</div>
+    <div class="week" id="c-week"></div>
+    <div class="days" id="c-days"></div>
+    <div class="foot"><b>Out of Blue</b><span>Sky Blue will be back when the sky is.</span></div>
+  </div>
+  <div class="row2"><button class="btn" data-go="result">Back</button><button class="btn main" id="copy">Copy text</button></div>
+  <p class="cap" id="copied" aria-live="polite" style="min-height:18px;margin-top:8px"></p>
+</section>
+
+<style>
+.city{border-top:1px solid var(--rule);padding:14px 0}
+.city:last-of-type{border-bottom:1px solid var(--rule)}
+.cityhead{display:flex;justify-content:space-between;align-items:baseline}
+.cityhead b{font-size:18px;font-weight:500}
+.bar{position:relative;height:18px;background:color-mix(in srgb,var(--rule) 55%,transparent);margin:10px 0 6px}
+.bar i{position:absolute;left:0;top:0;bottom:0}
+.bar em{position:absolute;top:-5px;bottom:-5px;width:2px;background:var(--ink)}
+.std{font-size:12px;color:var(--mute);display:flex;justify-content:space-between}
+</style>
+<section class="screen" id="s-back" aria-label="Back in Blue">
+  <h1>Back in Blue</h1>
+  <p class="sub">A city's boxes carry Sky Blue wrapped while its annual PM2.5 is above 40 µg/m³. When a published yearly figure is at or below 40, Sky Blue comes back open.</p>
+  <div style="margin-top:14px">
+    <div class="city"><div class="cityhead"><b>Delhi</b><span class="stamp">Wrapped</span></div>
+      <div class="bar"><i style="width:100%;background:var(--out)"></i><em style="left:39.2%"></em></div>
+      <div class="std"><span>102 µg/m³ in 2025-26</span><span>standard 40</span></div></div>
+    <div class="city"><div class="cityhead"><b>Mumbai</b><span class="stamp">Open</span></div>
+      <div class="bar"><i style="width:32.4%;background:var(--sky)"></i><em style="left:39.2%"></em></div>
+      <div class="std"><span>33 µg/m³ in 2025-26</span><span>standard 40</span></div></div>
+  </div>
+  <p class="note">Across the government's NCAP programme, 65 of 130 cities met the PM2.5 standard in 2025-26.</p>
+  <p class="cap" style="margin-top:10px">Source: PIB, 23 July 2026. Reviewed once a year, never mid-year. More cities appear here only when their published figure is added.</p>
+</section>
+
+<style>
+.tear{margin-top:16px;border-top:1px solid var(--rule);padding-top:14px;text-align:center}
+.tear svg{width:100%;max-width:300px;overflow:visible}
+.tear svg g{transform-box:fill-box;transform-origin:center;transition:transform .55s cubic-bezier(.3,.7,.2,1),opacity .55s}
+.tear.torn #bandL{transform:translate(-26px,-10px) rotate(-14deg);opacity:.9}
+.tear.torn #bandR{transform:translate(26px,12px) rotate(12deg);opacity:.9}
+.tear .btn{margin-top:10px;width:100%}
+.dgrid{display:grid;grid-template-columns:repeat(13,1fr);gap:3px;margin-top:6px}
+.dgrid button{aspect-ratio:1;border:1px solid var(--ink);background:transparent;padding:0;border-radius:2px}
+.dgrid button[data-wk]:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+.dgrid .mo{grid-column:span 4;font-size:11px;color:var(--mute);margin-top:8px}
+.dgrid .mo.l{grid-column:span 5}
+.pal{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.pal button{width:40px;height:40px;border:1px solid var(--ink);border-radius:4px;padding:0;background:transparent;position:relative}
+.pal button[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:2px}
+.pal button.clr::after{content:"";position:absolute;left:4px;right:4px;top:50%;border-top:2px solid var(--ink);transform:rotate(-35deg)}
+.palcap{font-size:12px;color:var(--mute)}
+</style>
+<section class="screen" id="s-diary" aria-label="Sky Diary">
+  <h1 id="d-title">My sky, 2027</h1>
+  <p class="sub">The lid of the box holds this diary. Each Sunday, colour one square with the crayon closest to that day's sky. It records what you saw. It measures nothing.</p>
+  <div class="pal" id="pal" role="group" aria-label="Crayon"></div>
+  <div class="palcap" id="pal-cap">Pick a crayon, then tap a square.</div>
+  <div class="dgrid" id="dgrid"></div>
+  <p class="cap" id="d-count" aria-live="polite" style="margin-top:10px"></p>
+  <div class="row2"><button class="btn" id="d-today">Colour next square with today's sky</button></div>
+  <div class="row2"><button class="btn" id="d-reset">Reset diary</button></div>
+</section>
+
+<style>
+nav{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:430px;display:grid;grid-template-columns:repeat(5,1fr);background:var(--paper);border-top:1px solid var(--ink);padding-bottom:env(safe-area-inset-bottom)}
+nav button{background:none;border:0;padding:14px 2px;font-size:12px;font-weight:500;color:var(--mute)}
+nav button[aria-current=page]{color:var(--ink);box-shadow:inset 0 2px 0 var(--ink)}
+</style>
+<nav aria-label="Screens">
+  <button data-go="read" aria-current="page">Read</button>
+  <button data-go="result">Status</button>
+  <button data-go="card">Card</button>
+  <button data-go="diary">Diary</button>
+  <button data-go="back">Back in Blue</button>
+</nav>
+</div>
+
+<style>
+body{font-size:17px;background:#fff}.app{background:#fff}
+.top{border:0;padding:18px 20px 14px}.top b{font-size:17px;font-weight:700}#strip{display:none}
+h1{font-size:40px;line-height:1;font-weight:750;font-stretch:80%;letter-spacing:-.01em}
+.sub{font-size:16px;color:#4a4a4a}
+.seg{border:0;gap:8px;overflow:visible;border-radius:0}.seg button{background:#ECEBE8;border-radius:99px;padding:12px}.seg button[aria-pressed=true]{background:#1B1B1B}
+.btn{border:0;background:#ECEBE8;border-radius:12px;font-weight:600}.btn.main{background:#1B1B1B}
+.view{border:0}
+#stat{margin:-18px -20px 16px;padding:22px 20px 24px;background:var(--st,#8A8884);color:var(--on,#fff)}
+#stat .lbl,#stat .big,#stat #r-where,#stat .hi{color:inherit!important}
+#stat #r-where{font-size:22px;font-weight:600}#stat .big{font-size:16px}
+#r-status{font-size:76px;line-height:.86;font-weight:800;font-stretch:76%;letter-spacing:-.02em;margin-top:26px!important}
+#stat .hi{font-size:26px;font-weight:600;line-height:1.3;margin-top:8px!important}
+.notice{margin-top:10px}.notice h2{font-size:19px}
+.note{border:0;margin-top:0;padding-top:0;font-size:17px}
+.sw,.week div,.dgrid button,.pal button{border:0;border-radius:6px}.dgrid button{background:#ECEBE8;border-radius:3px}.pal button.clr{background:#ECEBE8}
+.irow{font-size:16px}.tear{text-align:left}.tear svg{display:block;margin:0 auto}.tear .cap{font-size:16px;color:#1B1B1B;margin-top:10px}
+.cap,.hint{font-size:14px;color:#5c5c5c}
+.card{border:0;border-radius:0;background:var(--st,#8A8884);color:var(--on,#fff)}.card .lbl,.card .sub,.card .days{color:inherit}.card h2{font-size:44px;font-weight:800;font-stretch:76%;line-height:.92}.card .foot{border-color:currentColor;font-size:14px}.card .week div{box-shadow:0 0 0 1.5px #fff}
+nav{border-color:#d6d6d6}nav button{font-size:14px;color:#5c5c5c}
+:focus-visible{outline:3px solid #1B1B1B;outline-offset:2px}
+.hint,.tear .cap{text-align:left}.hint{text-align:center}
+</style>
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  // Demo values. AQI is hard-coded on purpose; edit in "Demo setup".
+  var data={
+    Delhi:{aqi:315,date:'5 Dec 2026',src:'CPCB',grey:[143,139,132],pm:102,box:'Annual PM2.5 102 against a limit of 40, so Delhi boxes ship with Sky Blue wrapped.'},
+    Mumbai:{aqi:158,date:'9 Dec 2026',src:'CPCB',grey:[163,166,168],pm:33,box:'Annual PM2.5 33 against a limit of 40, so Mumbai boxes keep Sky Blue open. Its bad days still show here.'}
+  };
+  // CPCB AQI categories and health-impact notes, as worded in CPCB's daily AQI bulletin
+  var cats=[[50,'Good','Minimal impact.'],[100,'Satisfactory','Minor breathing discomfort to sensitive people.'],[200,'Moderate','Breathing discomfort to the people with lungs, asthma and heart diseases.'],[300,'Poor','Breathing discomfort to most people on prolonged exposure.'],[400,'Very Poor','Respiratory illness on prolonged exposure.'],[99999,'Severe','Affects healthy people and seriously impacts those with existing diseases.']];
+  function cat(a){for(var i=0;i<cats.length;i++){if(a<=cats[i][0])return cats[i]}return cats[cats.length-1]}
+  var st={city:'Delhi',rgb:null,photo:null,screen:'read'};
+
+  function status(a){return a<=100?'In stock':a<=200?'Running low':'Out of Blue'}
+  function hex(c){return '#'+c.map(function(v){return ('0'+Math.round(v).toString(16)).slice(-2)}).join('')}
+  function skyHex(){var v=($('f-sky').value||'').trim();return /^#?[0-9a-f]{6}$/i.test(v)?(v[0]=='#'?v:'#'+v):'#5BB8EA'}
+
+  // canvas
+  var cv=$('cv'),cx=cv.getContext('2d');
+  function demoSky(){
+    var g=data[st.city].grey,r=g[0],gg=g[1],b=g[2];
+    var gr=cx.createLinearGradient(0,0,0,320);
+    gr.addColorStop(0,'rgb('+(r-10)+','+(gg-10)+','+(b-8)+')');
+    gr.addColorStop(1,'rgb('+(r+8)+','+(gg+7)+','+(b+6)+')');
+    cx.fillStyle=gr;cx.fillRect(0,0,320,320);
+    st.photo=null;
+    $('src').textContent='Demo sky shown. Take a real photo to read your own.';
+  }
+  function drawSrc(img,w,h){
+    var s=Math.min(w,h),sx=(w-s)/2,sy=(h-s)/2;
+    cx.drawImage(img,sx,sy,s,s,0,0,320,320);
+    st.photo=true;
+  }
+  function drawPhoto(img){drawSrc(img,img.width,img.height);$('src').textContent='Your photo. The ring marks what is read.'}
+
+  // live camera (works when the page is opened outside a sandboxed frame; otherwise falls back to the photo picker)
+  var stream=null,vid=null;
+  function stopCam(){
+    if(stream){try{stream.getTracks().forEach(function(t){t.stop()})}catch(e){}}
+    stream=null;vid=null;$('cam').textContent='Use live camera';
+  }
+  function camLoop(){
+    if(!stream)return;
+    if(vid&&vid.videoWidth)drawSrc(vid,vid.videoWidth,vid.videoHeight);
+    requestAnimationFrame(camLoop);
+  }
+  function startCam(){
+    if(stream){stopCam();demoSky();return}
+    function fail(){$('src').textContent='Camera is blocked here. Use "Take a sky photo" instead.'}
+    try{
+      if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return fail();
+      navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false}).then(function(s){
+        stream=s;vid=document.createElement('video');vid.playsInline=true;vid.muted=true;vid.srcObject=s;
+        var p=vid.play();if(p&&p.catch)p.catch(function(){});
+        $('cam').textContent='Stop camera';$('src').textContent='Live camera. Point straight up, then Read sky.';
+        camLoop();
+      }).catch(fail);
+    }catch(e){fail()}
+  }
+  function sample(){
+    var r=58,x=160-r,y=160-r,d=cx.getImageData(x,y,2*r,2*r).data,sr=0,sg=0,sb=0,n=0;
+    for(var j=0;j<2*r;j++)for(var i=0;i<2*r;i++){
+      var dx=i-r,dy=j-r;if(dx*dx+dy*dy>r*r)continue;
+      var k=(j*2*r+i)*4;sr+=d[k];sg+=d[k+1];sb+=d[k+2];n++;
+    }
+    return [sr/n,sg/n,sb/n];
+  }
+
+  // screens
+  function go(name){
+    st.screen=name;
+    ['read','result','card','diary','back'].forEach(function(n){$('s-'+n).classList.toggle('on',n===name)});
+    document.querySelectorAll('nav button').forEach(function(b){
+      if(b.dataset.go===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+    });
+    window.scrollTo(0,0);
+  }
+  function aqiNow(){var v=parseInt($('f-aqi').value,10);return isNaN(v)?data[st.city].aqi:Math.max(0,Math.min(999,v))}
+  function whereLabel(){return st.city+', '+($('f-date').value||data[st.city].date)}
+
+  function render(){
+    var d=data[st.city],a=aqiNow(),s=status(a),rgb=st.rgb||d.grey,sky=skyHex();
+    $('r-where').textContent=st.city;
+    $('r-aqi').textContent='AQI '+a+', '+d.src+', '+($('f-date').value||d.date);
+    $('strip').style.background=s==='In stock'?sky:s==='Running low'?'#9DB1BE':'#8A8884';
+    $('r-src').textContent=d.src;
+    $('r-status').textContent=s;
+    $('r-hi').textContent=s==='Out of Blue'?'आसमानी ख़त्म':s==='Running low'?'आसमानी कम है':'आसमानी उपलब्ध';
+    $('r-line').innerHTML=s==='In stock'?'Sky Blue is <b>in stock</b>.':s==='Running low'?'Sky Blue is <b>running low</b>.':'<s>Sky Blue</s> is out of stock.';
+    var cg=cat(a);$('r-note').textContent='CPCB category: '+cg[1]+'. '+cg[2];
+    $('r-sampled').style.background=hex(rgb);
+    $('r-sampled-cap').textContent='Your sky '+hex(rgb);
+    $('r-sky').style.background=sky;
+    $('r-sky-cap').textContent='Sky Blue '+sky+' (placeholder)';
+    var open=d.pm<=40;
+    $('r-box').innerHTML='<div class="irow"><span>Box this year</span><span>'+(open?'Open':'Wrapped in a grey band')+'</span></div><div class="irow"><span>Annual PM2.5</span><span>'+d.pm+' µg/m³ (standard 40)</span></div><div class="irow"><span>Today</span><span>'+s+'</span></div>';
+    document.querySelector('.tear').hidden=open;$('open-note').hidden=!open;
+    // card
+    $('c-where').textContent=whereLabel();
+    $('c-h').textContent=s==='In stock'?'Sky Blue is in stock.':s==='Running low'?'Sky Blue is running low.':'Sky Blue is out of stock.';
+    $('c-sub').textContent='AQI '+a+', '+s;
+    var R=document.documentElement.style;R.setProperty('--st',s==='In stock'?sky:s==='Running low'?'#B4C6D1':'#6F6C67');R.setProperty('--on',s==='Out of Blue'?'#fff':'#1B1B1B');
+    var wk=$('c-week'),dy=$('c-days');wk.innerHTML='';dy.innerHTML='';
+    var jit=[-9,6,-3,10,-7,4];
+    for(var i=0;i<7;i++){
+      var c=document.createElement('div');
+      var col=i<6?rgb.map(function(v){return Math.max(0,Math.min(255,v+jit[i]))}):rgb;
+      c.style.background=hex(col);wk.appendChild(c);
+      var t=document.createElement('span');t.textContent='MTWTFSS'[i];if(i===6)t.className='today';dy.appendChild(t);
+    }
+  }
+
+  // ---- tear the band
+  var tearMsg={
+    'In stock':'Band torn. Today\'s air is in the Good to Satisfactory range. If the sky looks blue, colour the square blue.',
+    'Running low':'Band torn. Today\'s air is Moderate. Colour the square to match what you see.',
+    'Out of Blue':'Band torn. The crayon still works. Today\'s air is Poor or worse, so check the health note before playing outside.'
+  };
+  function resetTear(){
+    var t=document.querySelector('.tear');t.classList.remove('torn');
+    $('tearbtn').textContent='Tear the band';$('tear-msg').textContent='Tear the band on your first blue Sunday, then colour that square.';
+  }
+  $('tearbtn').addEventListener('click',function(){
+    var t=document.querySelector('.tear');
+    if(t.classList.contains('torn')){resetTear();return}
+    t.classList.add('torn');$('tearbtn').textContent='Wrap it again';
+    $('tear-msg').textContent=tearMsg[status(aqiNow())];
+  });
+
+  // ---- sky diary (52 squares: 4 rows of 13 weeks)
+  var KEY='skycheck.diary.v2',greys=['#8F8B84','#A3A6A8','#7E7C78'];
+  var pal=[{k:'sky',n:'Sky Blue'},{k:greys[0],n:'Grey 1'},{k:greys[1],n:'Grey 2'},{k:greys[2],n:'Grey 3'},{k:'today',n:'Today'},{k:'clear',n:'Clear'}];
+  var dia=null,pick='sky';
+  function defaultDiary(){var a=[];for(var i=0;i<52;i++)a.push(null);return a}
+  function loadDiary(){
+    try{var v=JSON.parse(localStorage.getItem(KEY)||'null');if(Array.isArray(v)&&v.length===52)return v}catch(e){}
+    return defaultDiary();
+  }
+  function saveDiary(){try{localStorage.setItem(KEY,JSON.stringify(dia))}catch(e){}}
+  function colourOf(k){return k==='sky'?skyHex():k}
+  function todayHex(){return hex(st.rgb||data[st.city].grey)}
+  function renderPal(){
+    var p=$('pal');p.innerHTML='';
+    pal.forEach(function(o){
+      var b=document.createElement('button');b.type='button';b.setAttribute('aria-label',o.n);b.title=o.n;
+      b.setAttribute('aria-pressed',o.k===pick?'true':'false');
+      if(o.k==='clear')b.className='clr';
+      else b.style.background=o.k==='sky'?skyHex():o.k==='today'?todayHex():o.k;
+      b.addEventListener('click',function(){pick=o.k;renderPal();$('pal-cap').textContent=o.k==='clear'?'Tap a square to clear it.':'Crayon: '+o.n+'. Tap a square.'});
+      p.appendChild(b);
+    });
+  }
+  function renderDiary(){
+    var g=$('dgrid');g.innerHTML='';var months=[['Jan','Feb','Mar'],['Apr','May','Jun'],['Jul','Aug','Sep'],['Oct','Nov','Dec']],n=0;
+    for(var r=0;r<4;r++){
+      months[r].forEach(function(m,mi){var s=document.createElement('div');s.className=mi===2?'mo l':'mo';s.textContent=m;g.appendChild(s)});
+      for(var c=0;c<13;c++){
+        (function(i){
+          var b=document.createElement('button');b.type='button';b.dataset.wk=i;b.setAttribute('aria-label','Week '+(i+1));
+          if(dia[i])b.style.background=colourOf(dia[i]);
+          b.addEventListener('click',function(){
+            dia[i]=pick==='clear'?null:pick==='today'?todayHex():pick;saveDiary();renderDiary();
+          });
+          g.appendChild(b);
+        })(r*13+c);
+      }
+    }
+    for(var j=0;j<52;j++)if(dia[j])n++;
+    $('d-count').textContent=n+' of 52 squares coloured.';
+  }
+  $('d-today').addEventListener('click',function(){
+    var i=dia.indexOf(null);
+    if(i<0){$('d-count').textContent='All 52 squares are coloured.';return}
+    dia[i]=todayHex();saveDiary();renderDiary();
+  });
+  $('d-reset').addEventListener('click',function(){dia=defaultDiary();saveDiary();renderDiary()});
+  dia=loadDiary();
+
+  document.querySelectorAll('[data-go]').forEach(function(b){b.addEventListener('click',function(){if(b.dataset.go==='diary'){renderPal();renderDiary()}go(b.dataset.go)})});
+  document.querySelectorAll('[data-city]').forEach(function(b){
+    b.addEventListener('click',function(){
+      st.city=b.dataset.city;st.rgb=null;stopCam();
+      document.querySelectorAll('[data-city]').forEach(function(x){x.setAttribute('aria-pressed',x===b?'true':'false')});
+      $('f-aqi').value=data[st.city].aqi;$('f-date').value=data[st.city].date;
+      demoSky();render();
+    });
+  });
+  $('demo').addEventListener('click',function(){stopCam();st.rgb=null;demoSky()});
+  $('cam').addEventListener('click',startCam);
+  $('read').addEventListener('click',function(){st.rgb=sample();stopCam();resetTear();render();go('result')});
+  $('file').addEventListener('change',function(e){
+    var f=e.target.files&&e.target.files[0];if(!f)return;
+    var u=URL.createObjectURL(f),im=new Image();
+    im.onload=function(){drawPhoto(im);URL.revokeObjectURL(u)};
+    im.onerror=function(){$('src').textContent='That photo could not be read. Use the demo sky.'};
+    im.src=u;
+  });
+  ['f-aqi','f-date','f-sky'].forEach(function(id){$(id).addEventListener('input',render)});
+  $('copy').addEventListener('click',function(){
+    var t=$('c-h').textContent+'\n'+$('c-where').textContent+', '+$('c-sub').textContent+'\nSky Blue will be back when the sky is. #OutOfBlue';
+    function ok(m){$('copied').textContent=m}
+    try{navigator.clipboard.writeText(t).then(function(){ok('Copied.')},function(){ok('Copy is blocked here. Take a screenshot of the card.')})}
+    catch(e){ok('Copy is blocked here. Take a screenshot of the card.')}
+  });
+
+  $('f-aqi').value=data.Delhi.aqi;$('f-date').value=data.Delhi.date;
+  demoSky();render();
+
+  var q=new URLSearchParams(location.search);
+  if(q.get('city')){var cb=document.querySelector('[data-city="'+q.get('city')+'"]');if(cb)cb.click()}
+  if(q.get('aqi')){$('f-aqi').value=q.get('aqi');if(q.get('date'))$('f-date').value=q.get('date');render()}
+  if(q.get('screen')){if(q.get('screen')==='diary'){renderPal();renderDiary()}render();go(q.get('screen'))}
+})();
+</script>
+</body>
+</html>
